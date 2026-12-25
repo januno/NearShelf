@@ -1,30 +1,29 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0F172A" />
-  <title>NearShelf</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1E3A8A" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>NearShelf</title>
 </head>
 <body>
-  <header class="topbar">
-    <button id="menuBtn" type="button" aria-label="Menu">☰</button>
-    <h1 id="appTitle">NearShelf</h1>
-    <div class="topbar-actions">
-      <button id="langBtn" type="button">తెలుగు</button>
-      <button id="rolePill" type="button">Sign In</button>
-    </div>
-  </header>
+    <header class="topbar">
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu">☰</button>
+        <h1 id="appTitle">NearShelf</h1>
+        <button id="langBtn" class="pill-btn" type="button">తెలుగు</button>
+        <button id="rolePill" class="pill-btn" type="button">Sign In</button>
+    </header>
 
-  <aside id="drawer" class="drawer">
-    <div id="drawerBackdrop" class="drawer-backdrop"></div>
-    <nav class="drawer-panel"></nav>
-  </aside>
+    <aside id="drawer" class="drawer" aria-hidden="true">
+        <div id="drawerBackdrop" class="drawer-backdrop"></div>
+        <nav class="drawer-panel"></nav>
+    </aside>
 
-  <main id="app" class="container"></main>
+    <main id="app" class="container"></main>
 
-  <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js"></script>
 </body>
 </html>

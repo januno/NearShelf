@@ -239,6 +239,8 @@ let customerProfile = loadCustomerProfile();
 let currentUserId = "";
 let role = null;
 let route = "welcome";
+let navStack = [];
+let isPopStateNav = false;
 let authTab = "customer";
 let customerAuthMode = "login";
 let authError = "";
@@ -339,6 +341,62 @@ function isStoreMember() { return role === "merchant" || role === "staff"; }
 function canEditStore() { return role === "merchant"; }
 function canAddRestockOrDue() { return role === "merchant" || role === "staff"; }
 
+function homeRouteForRole() {
+    if (isStoreMember()) return "dashboard";
+    if (role === "customer") return "stores";
+    return "welcome";
+}
+
+function syncHistoryForRoute(nextRoute, replace = false) {
+    if (isPopStateNav) return;
+    const url = new URL(window.location.href);
+    const stateObj = { nearShelfRoute: nextRoute, storeId };
+    if (replace) {
+        history.replaceState(stateObj, "", url);
+    } else {
+        history.pushState(stateObj, "", url);
+    }
+}
+
+function navigateTo(nextRoute, { replace = false } = {}) {
+    if (!replace && route && route !== nextRoute) {
+        navStack.push(route);
+    }
+    route = nextRoute;
+    authError = "";
+    syncHistoryForRoute(nextRoute, replace);
+    if (nextRoute === "stores" && !isStoreMember()) loadNearbyStores();
+    render();
+}
+
+window.addEventListener("popstate", (event) => {
+    const drawer = document.getElementById("drawer");
+    if (drawer?.classList.contains("open")) {
+        drawer.classList.remove("open");
+        syncHistoryForRoute(route, true);
+        return;
+    }
+    if (editModal) {
+        editModal = null;
+        syncHistoryForRoute(route, true);
+        render();
+        return;
+    }
+
+    isPopStateNav = true;
+    const target = event.state?.nearShelfRoute || navStack.pop() || homeRouteForRole();
+    if (target === route) {
+        const fallback = homeRouteForRole();
+        route = route === fallback ? "welcome" : fallback;
+    } else {
+        route = target;
+    }
+    authError = "";
+    if (route === "stores" && !isStoreMember()) loadNearbyStores();
+    render();
+    isPopStateNav = false;
+});
+
 function setAuthTab(tab) {
     authTab = tab;
     authError = "";
@@ -405,11 +463,10 @@ async function handleCustomerAuth(e) {
             saveCustomerProfile({ userId, name, phone, address });
             currentUserId = userId;
             role = "customer";
-            route = "stores";
+            navStack = [];
             saveAuthSession({ role: "customer", userId });
             authBusy = false;
-            render();
-            loadNearbyStores();
+            navigateTo("stores", { replace: true });
             return;
         }
 
@@ -441,11 +498,10 @@ async function handleCustomerAuth(e) {
         });
         currentUserId = userId;
         role = "customer";
-        route = "stores";
+        navStack = [];
         saveAuthSession({ role: "customer", userId });
         authBusy = false;
-        render();
-        loadNearbyStores();
+        navigateTo("stores", { replace: true });
     } catch (err) {
         authBusy = false;
         authError = lang === "te" ? "లాగిన్ లోపం. మళ్ళీ ప్రయత్నించండి." : `Sign in failed: ${err.message}`;
@@ -516,10 +572,10 @@ async function handleStoreMemberLogin(e, targetRole) {
 
         currentUserId = storeId;
         role = targetRole;
-        route = "dashboard";
+        navStack = [];
         saveAuthSession({ role: targetRole, userId: storeId, storeId });
         authBusy = false;
-        render();
+        navigateTo("dashboard", { replace: true });
     } catch (err) {
         authBusy = false;
         authError = lang === "te" ? "లాగిన్ లోపం." : `Login error: ${err.message}`;
@@ -534,15 +590,14 @@ function logoutUser() {
     role = null;
     currentUserId = "";
     cart = [];
+    navStack = [];
     authError = "";
-    route = "welcome";
-    render();
+    navigateTo("welcome", { replace: true });
 }
 
 function openCustomerProfile() {
     if (route !== "profile") prevCustomerRoute = route || "stores";
-    route = "profile";
-    render();
+    navigateTo("profile");
 }
 
 async function handleUpdateCustomerProfile(e) {
@@ -570,9 +625,7 @@ async function handleUpdateCustomerProfile(e) {
     }
 
     alert(lang === "te" ? "మీ పేరు & చిరునామా సేవ్ అయ్యాయి!" : "Your name and address have been updated!");
-    route = prevCustomerRoute || "stores";
-    if (route === "stores") loadNearbyStores();
-    render();
+    navigateTo(prevCustomerRoute || "stores");
 }
 
 async function migrateStoreId(e) {
@@ -634,7 +687,7 @@ async function migrateStoreId(e) {
 
 async function loadNearbyStores() {
     storesLoading = true;
-    render();
+    filterStoreCards();
     const map = new Map();
     if (storeId) {
         map.set(storeId, { id: storeId, ...state });
@@ -651,7 +704,7 @@ async function loadNearbyStores() {
     }
     allStores = Array.from(map.values());
     storesLoading = false;
-    render();
+    filterStoreCards();
 }
 
 function detectCustomerLocation() {
@@ -706,8 +759,7 @@ async function switchToStore(nextId, nextRoute = "products") {
         state = loadLocalState(storeId);
         await connectStoreDoc(storeId);
     }
-    route = nextRoute;
-    render();
+    navigateTo(nextRoute);
 }
 
 async function registerNewStore(e) {
@@ -763,9 +815,9 @@ async function registerNewStore(e) {
     localStorage.setItem(storageKeyFor(storeId), JSON.stringify(state));
     currentUserId = storeId;
     role = "merchant";
-    route = "dashboard";
+    navStack = [];
     saveAuthSession({ role: "merchant", userId: storeId, storeId });
-    render();
+    navigateTo("dashboard", { replace: true });
 }
 
 function updateShopSettings(e) {
@@ -802,6 +854,10 @@ function escAttr(str) {
 
 function micIconHtml(label = "Voice input") {
     return `<img src="./microphone.png" alt="${escAttr(label)}" onerror="this.remove();this.parentElement.textContent='Mic';" />`;
+}
+
+function speakerIconHtml(label = "Speak") {
+    return `<img src="./speaker.png" alt="${escAttr(label)}" onerror="this.remove();this.parentElement.textContent='Speak';" />`;
 }
 
 function speak(enText, teText) {
@@ -1034,12 +1090,109 @@ function renderEditModal(isTe) {
         </div>`;
 }
 
+function renderCatalogCardsHtml() {
+    const t = I18N[lang];
+    const isTe = lang === "te";
+    const storeMode = state.fulfillmentMode || "delivery_and_pickup";
+    const storeSpeech = fulfillmentSpeech(storeMode);
+    const q = (searchQuery || "").toLowerCase();
+
+    const filtered = state.products.filter(p => {
+        if (!q) return true;
+        return (p.name || "").toLowerCase().includes(q) || (p.te || "").toLowerCase().includes(q);
+    });
+
+    if (filtered.length === 0) {
+        return `<div class="card">${isTe ? "వస్తువులు కనబడలేదు." : "No matching products found."}</div>`;
+    }
+
+    return filtered.map(p => {
+        const qtyLabel = p.qty ? `${p.qty} ` : "";
+        const unitLabelTe = UNIT_TE[p.unit] || p.unit;
+        const enSpeech = `${p.name} ${p.price} rupees per ${qtyLabel}${p.unit}, ${storeSpeech.en}`;
+        const teSpeech = `${p.te || p.name} ${qtyLabel}${unitLabelTe} ${p.price} రూపాయలు, ${storeSpeech.te}`;
+        return `
+            <div class="card">
+                <div style="margin-bottom:8px"><strong>${isTe && p.te ? p.te : p.name}</strong> — ₹${p.price} / ${qtyLabel}${p.unit}</div>
+                <div class="row" style="margin-bottom:0">
+                    <button type="button" class="speak-btn" aria-label="Speak" onclick="speak('${escAttr(enSpeech)}', '${escAttr(teSpeech)}')">${speakerIconHtml()}</button>
+                    ${!isStoreMember() ? `<button type="button" class="btn-primary" onclick="addToCart('${p.id}')">+ ${isTe ? "కార్ట్‌లో వేయండి" : "Add to Cart"}</button>` : ""}
+                    ${canAddRestockOrDue() ? `<button type="button" onclick="addProductToRestock('${p.id}')">${t.restock}</button>` : ""}
+                    ${canEditStore() ? `
+                        <button type="button" onclick="openEditModal('product', '${p.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                        <button type="button" onclick="deleteProduct('${p.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                    ` : ""}
+                </div>
+            </div>`;
+    }).join("");
+}
+
+function filterCatalogCards() {
+    const listEl = document.getElementById("catalogList");
+    if (listEl) listEl.innerHTML = renderCatalogCardsHtml();
+}
+
+function renderStoreCardsHtml() {
+    const isTe = lang === "te";
+    if (storesLoading) {
+        return `<div class="card">${isTe ? "షాపులు లోడ్ అవుతున్నాయి..." : "Loading nearby stores..."}</div>`;
+    }
+
+    const enriched = allStores.map(s => {
+        const dist = (userCoords && typeof s.lat === "number" && typeof s.lng === "number")
+            ? haversineKm(userCoords.lat, userCoords.lng, s.lat, s.lng) : null;
+        return { ...s, dist };
+    }).filter(s => {
+        if (!storeSearch.trim()) return true;
+        const q = storeSearch.toLowerCase();
+        return (s.shopName || "").toLowerCase().includes(q) ||
+               (s.shopType || "").toLowerCase().includes(q) ||
+               (s.area || "").toLowerCase().includes(q) ||
+               (s.pincode || "").includes(q) ||
+               (s.id || "").toLowerCase().includes(q);
+    }).sort((a, b) => {
+        if (a.dist !== null && b.dist !== null) return a.dist - b.dist;
+        if (a.dist !== null) return -1;
+        if (b.dist !== null) return 1;
+        return (a.shopName || "").localeCompare(b.shopName || "");
+    });
+
+    if (enriched.length === 0) {
+        return `<div class="card">${isTe ? "షాపులు కనబడలేదు." : "No matching stores found."}</div>`;
+    }
+
+    return enriched.map(s => {
+        const mode = s.fulfillmentMode || "delivery_and_pickup";
+        const badge = fulfillmentBadge(mode, isTe);
+        const allowsDelivery = mode !== "pickup_only";
+        const outOfDeliveryRange = allowsDelivery && s.dist !== null && s.dist > (s.deliveryRadiusKm || 5);
+        return `
+            <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <strong>${s.shopName}</strong>
+                    ${s.dist !== null ? `<span class="badge">${s.dist.toFixed(1)} km</span>` : ""}
+                </div>
+                <div style="font-size:13px;color:var(--muted);margin:4px 0">${s.area || s.id}${s.pincode ? ` • ${s.pincode}` : ""}</div>
+                <div style="margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:6px">
+                    <span class="badge">${shopTypeBadge(s.shopType, isTe)}</span>
+                    <span class="badge ${badge.cls}">${badge.text}</span>
+                    ${outOfDeliveryRange ? `<span class="badge badge-pickup">${isTe ? `${s.deliveryRadiusKm} కి.మీ పరిధి దాటింది` : `Outside ${s.deliveryRadiusKm} km delivery radius`}</span>` : ""}
+                </div>
+                <button type="button" class="btn-primary" style="width:100%" onclick="switchToStore('${escAttr(s.id)}', 'products')">${isTe ? "షాప్ తెరవండి" : "Open Store Catalog"}</button>
+            </div>`;
+    }).join("");
+}
+
+function filterStoreCards() {
+    const listEl = document.getElementById("storesList");
+    if (listEl) listEl.innerHTML = renderStoreCardsHtml();
+}
+
 function render() {
     const t = I18N[lang];
     const isTe = lang === "te";
     const storeMode = state.fulfillmentMode || "delivery_and_pickup";
     const storeBadge = fulfillmentBadge(storeMode, isTe);
-    const storeSpeech = fulfillmentSpeech(storeMode);
     const categoryLabel = shopTypeBadge(state.shopType, isTe);
 
     if (isMerchant()) {
@@ -1070,7 +1223,7 @@ function render() {
     const app = document.getElementById("app");
     const staffBanner = isStaff()
         ? `<div class="card" style="background:#FEF3C7;color:#92400E;font-size:13px;font-weight:600">
-               ${isTe ? "సిబ్బంది ఖాతా — రీస్టాక్ & బాకీలు జోడించవచ్చు (తొలగింపు/సెట్టింగ్స్ వ్యాపారికి మాత్రమే)" : "Staff Account — can add restock & dues (editing, deleting & settings are merchant-only)"}
+               ${isTe ? "సిబ్బంది ఖాతా — రీస్టాక్, బాకీలు & సూచనలు జోడించవచ్చు (తొలగింపు/సెట్టింగ్స్ వ్యాపారికి మాత్రమే)" : "Staff Account — can add restock, dues & suggestions (editing, deleting & settings are merchant-only)"}
            </div>`
         : "";
 
@@ -1125,7 +1278,7 @@ function render() {
                     </form>
                 ` : `
                     <form class="row" onsubmit="handleStoreMemberLogin(event, 'staff')" style="margin-bottom:0">
-                        <div class="sync-status" style="width:100%;margin-bottom:4px">${isTe ? "సిబ్బంది రీస్టాక్ & బాకీలు జోడించగలరు; తొలగింపు/సెట్టింగ్స్ వ్యాపారికి మాత్రమే." : "Staff can add restock & dues, and view orders/catalog; editing, deleting & settings are merchant-only."}</div>
+                        <div class="sync-status" style="width:100%;margin-bottom:4px">${isTe ? "సిబ్బంది రీస్టాక్, బాకీలు & సూచనలు జోడించగలరు; తొలగింపు/సెట్టింగ్స్ వ్యాపారికి మాత్రమే." : "Staff can add restock, dues & suggestions, and view orders/catalog; editing, deleting & settings are merchant-only."}</div>
                         <label class="field-label" style="flex:1 1 100%">${isTe ? "షాప్ కోడ్ (Store ID)" : "Store Code (ID)"}<input name="storeCode" value="${escAttr(storeId)}" required style="width:100%" /></label>
                         <label class="field-label" style="flex:1 1 100%">${isTe ? "సిబ్బంది పాస్‌వర్డ్ / Staff PIN" : "Staff Password / Staff PIN"}<input name="password" type="password" required style="width:100%" /></label>
                         <button type="submit" class="btn-primary" style="width:100%" ${authBusy ? "disabled" : ""}>${authBusy ? (isTe ? "లాగిన్ అవుతోంది..." : "Signing in...") : (isTe ? "సిబ్బంది లాగిన్" : "Sign In as Store Staff")}</button>
@@ -1186,25 +1339,6 @@ function render() {
     }
 
     if (route === "stores" && !isStoreMember()) {
-        const enriched = allStores.map(s => {
-            const dist = (userCoords && typeof s.lat === "number" && typeof s.lng === "number")
-                ? haversineKm(userCoords.lat, userCoords.lng, s.lat, s.lng) : null;
-            return { ...s, dist };
-        }).filter(s => {
-            if (!storeSearch.trim()) return true;
-            const q = storeSearch.toLowerCase();
-            return (s.shopName || "").toLowerCase().includes(q) ||
-                   (s.shopType || "").toLowerCase().includes(q) ||
-                   (s.area || "").toLowerCase().includes(q) ||
-                   (s.pincode || "").includes(q) ||
-                   (s.id || "").toLowerCase().includes(q);
-        }).sort((a, b) => {
-            if (a.dist !== null && b.dist !== null) return a.dist - b.dist;
-            if (a.dist !== null) return -1;
-            if (b.dist !== null) return 1;
-            return (a.shopName || "").localeCompare(b.shopName || "");
-        });
-
         app.innerHTML = `
             <div class="card">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
@@ -1222,28 +1356,7 @@ function render() {
                     <button type="button" class="mic-btn" onclick="startVoiceInput('storeSearchInput', this)">${micIconHtml()}</button>
                 </div>
             </div>
-            ${storesLoading ? `<div class="card">${isTe ? "షాపులు లోడ్ అవుతున్నాయి..." : "Loading nearby stores..."}</div>` :
-            enriched.length === 0 ? `<div class="card">${isTe ? "షాపులు కనబడలేదు." : "No matching stores found."}</div>` :
-            enriched.map(s => {
-                const mode = s.fulfillmentMode || "delivery_and_pickup";
-                const badge = fulfillmentBadge(mode, isTe);
-                const allowsDelivery = mode !== "pickup_only";
-                const outOfDeliveryRange = allowsDelivery && s.dist !== null && s.dist > (s.deliveryRadiusKm || 5);
-                return `
-                    <div class="card">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                            <strong>${s.shopName}</strong>
-                            ${s.dist !== null ? `<span class="badge">${s.dist.toFixed(1)} km</span>` : ""}
-                        </div>
-                        <div style="font-size:13px;color:var(--muted);margin:4px 0">${s.area || s.id}${s.pincode ? ` • ${s.pincode}` : ""}</div>
-                        <div style="margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:6px">
-                            <span class="badge">${shopTypeBadge(s.shopType, isTe)}</span>
-                            <span class="badge ${badge.cls}">${badge.text}</span>
-                            ${outOfDeliveryRange ? `<span class="badge badge-pickup">${isTe ? `${s.deliveryRadiusKm} కి.మీ పరిధి దాటింది` : `Outside ${s.deliveryRadiusKm} km delivery radius`}</span>` : ""}
-                        </div>
-                        <button type="button" class="btn-primary" style="width:100%" onclick="switchToStore('${escAttr(s.id)}', 'products')">${isTe ? "షాప్ తెరవండి" : "Open Store Catalog"}</button>
-                    </div>`;
-            }).join("")}`;
+            <div id="storesList">${renderStoreCardsHtml()}</div>`;
         return;
     }
 
@@ -1278,31 +1391,7 @@ function render() {
                 ${!isStoreMember() ? `<button type="button" class="btn-primary" onclick="goRoute('cart')">Cart (${cart.length})</button>` : ""}
             </div>`;
 
-        const filtered = state.products.filter(p => {
-            if (!searchQuery) return true;
-            const q = searchQuery.toLowerCase();
-            return (p.name || "").toLowerCase().includes(q) || (p.te || "").toLowerCase().includes(q);
-        });
-
-        app.innerHTML = statusHtml + addForm + searchBar + filtered.map(p => {
-            const qtyLabel = p.qty ? `${p.qty} ` : "";
-            const unitLabelTe = UNIT_TE[p.unit] || p.unit;
-            const enSpeech = `${p.name} ${p.price} rupees per ${qtyLabel}${p.unit}, ${storeSpeech.en}`;
-            const teSpeech = `${p.te || p.name} ${qtyLabel}${unitLabelTe} ${p.price} రూపాయలు, ${storeSpeech.te}`;
-            return `
-                <div class="card">
-                    <div style="margin-bottom:8px"><strong>${isTe && p.te ? p.te : p.name}</strong> — ₹${p.price} / ${qtyLabel}${p.unit}</div>
-                    <div class="row" style="margin-bottom:0">
-                        <button type="button" onclick="speak('${escAttr(enSpeech)}', '${escAttr(teSpeech)}')">Speak</button>
-                        ${!isStoreMember() ? `<button type="button" class="btn-primary" onclick="addToCart('${p.id}')">+ ${isTe ? "కార్ట్‌లో వేయండి" : "Add to Cart"}</button>` : ""}
-                        ${canAddRestockOrDue() ? `<button type="button" onclick="addProductToRestock('${p.id}')">${t.restock}</button>` : ""}
-                        ${canEditStore() ? `
-                            <button type="button" onclick="openEditModal('product', '${p.id}')">${isTe ? "మార్చు" : "Edit"}</button>
-                            <button type="button" onclick="deleteProduct('${p.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
-                        ` : ""}
-                    </div>
-                </div>`;
-        }).join("");
+        app.innerHTML = statusHtml + addForm + searchBar + `<div id="catalogList">${renderCatalogCardsHtml()}</div>`;
     } else if (route === "cart" && !isStoreMember()) {
         const canDeliver = storeMode !== "pickup_only";
         const canPickup = storeMode !== "delivery_only";
@@ -1405,25 +1494,25 @@ function render() {
             return;
         }
         const addDueForm = canAddRestockOrDue() ? `<form class="card row" onsubmit="addDue(event)"><input id="dueNameInput" name="name" placeholder="Customer name" required style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('dueNameInput', this)">${micIconHtml()}</button><input name="phone" type="tel" placeholder="Phone (optional)" style="flex:1 1 130px" /><input name="amount" type="number" min="1" placeholder="₹ Due" required style="width:95px" /><input name="lastPaid" type="date" value="${new Date().toISOString().slice(0, 10)}" style="flex:1 1 140px" /><button type="submit" class="btn-primary">+ Add Due</button></form>` : "";
-        app.innerHTML = statusHtml + addDueForm + state.dues.map(d => `<div class="card"><strong>${d.name}</strong> — ₹${d.amount} (${isTe ? "చెల్లించినది" : "Paid"}: ${d.lastPaid || "—"}) ${d.phone ? `<a href="tel:${d.phone}">${isTe ? "కాల్" : "Call"}</a>` : ""} <button type="button" onclick="speak('${escAttr(d.name)} owes ${d.amount} rupees', '${escAttr(d.name)} బాకీ ${d.amount} రూపాయలు')">Speak</button> ${canEditStore() ? `<button type="button" onclick="openEditModal('due', '${d.id}')">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteDue('${d.id}')">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`).join("");
+        app.innerHTML = statusHtml + addDueForm + state.dues.map(d => `<div class="card"><strong>${d.name}</strong> — ₹${d.amount} (${isTe ? "చెల్లించినది" : "Paid"}: ${d.lastPaid || "—"}) ${d.phone ? `<a href="tel:${d.phone}">${isTe ? "కాల్" : "Call"}</a>` : ""} <button type="button" class="speak-btn" aria-label="Speak" onclick="speak('${escAttr(d.name)} owes ${d.amount} rupees', '${escAttr(d.name)} బాకీ ${d.amount} రూపాయలు')">${speakerIconHtml()}</button> ${canEditStore() ? `<button type="button" onclick="openEditModal('due', '${d.id}')">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteDue('${d.id}')">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`).join("");
     } else if (route === "restock") {
-        const addIdeaForm = !isStaff() ? `<form class="card row" onsubmit="addIdea(event)"><input id="ideaNameInput" name="name" placeholder="${isTe ? "సూచన పేరు" : "Idea name"}" required style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('ideaNameInput', this, 'en')">${micIconHtml("Voice English")}</button><input id="ideaTeInput" name="te" placeholder="${isTe ? "తెలుగు పేరు" : "Telugu name"}" style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('ideaTeInput', this, 'te')">${micIconHtml("Voice Telugu")}</button><input name="price" type="number" min="1" placeholder="₹" required style="width:90px" /><select name="unit">${unitOptions("piece")}</select><button type="submit" class="btn-primary">+ ${isTe ? "సూచన" : "Idea"}</button></form>` : "";
+        const addIdeaForm = (canAddRestockOrDue() || role === "customer") ? `<form class="card row" onsubmit="addIdea(event)"><input id="ideaNameInput" name="name" placeholder="${isTe ? "సూచన పేరు" : "Idea name"}" required style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('ideaNameInput', this, 'en')">${micIconHtml("Voice English")}</button><input id="ideaTeInput" name="te" placeholder="${isTe ? "తెలుగు పేరు" : "Telugu name"}" style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('ideaTeInput', this, 'te')">${micIconHtml("Voice Telugu")}</button><input name="price" type="number" min="1" placeholder="₹" required style="width:90px" /><select name="unit">${unitOptions("piece")}</select><button type="submit" class="btn-primary">+ ${isTe ? "సూచన" : "Idea"}</button></form>` : "";
         const restockSection = isStoreMember() ? state.restock.map(r => `<div class="card"><span>${r.done ? "[Done] " : ""}${isTe && r.te ? r.te : r.name} (${r.qty})</span>${canAddRestockOrDue() ? `<button type="button" onclick="toggleRestock('${r.id}')">${isTe ? "పూర్తయింది" : "Done"}</button>` : ""}${canEditStore() ? `<button type="button" onclick="openEditModal('restock', '${r.id}')">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteRestock('${r.id}')">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`).join("") : "";
         app.innerHTML = statusHtml + restockSection + `<h3>${t.ideas}</h3>${addIdeaForm}` + state.ideas.map((s, idx) => `<div class="card"><span>${isTe && s.te ? s.te : s.name} — ₹${s.price}/${s.unit}</span>${canAddRestockOrDue() ? `<button type="button" onclick="addIdeaToRestock(${idx})">${t.restock}</button>` : ""}${canEditStore() ? `<button type="button" onclick="openEditModal('idea', ${idx})">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteIdea(${idx})">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`).join("");
     } else if (route === "bulk" && isStoreMember()) {
         const addBulkForm = canEditStore() ? `<form class="card row" onsubmit="addBulk(event)"><input id="bulkCustomerInput" name="customer" placeholder="${isTe ? "కస్టమర్ పేరు" : "Customer name"}" required style="flex:1 1 130px" /><button type="button" class="mic-btn" onclick="startVoiceInput('bulkCustomerInput', this)">${micIconHtml()}</button><input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" style="flex:1 1 135px" /><input name="total" type="number" min="1" placeholder="${isTe ? "మొత్తం ₹" : "Total ₹"}" required style="width:105px" /><input name="paid" type="number" min="0" value="0" style="width:105px" /><select name="status"><option value="Pending">Pending</option><option value="Delivered">Delivered</option><option value="Cancelled">Cancelled</option></select><input id="bulkItemsInput" name="items" placeholder="${isTe ? "వస్తువులు" : "Items (comma-separated)"}" style="flex:1 1 80%" /><button type="button" class="mic-btn" onclick="startVoiceInput('bulkItemsInput', this)">${micIconHtml()}</button><button type="submit" class="btn-primary">+ ${isTe ? "బల్క్ ఆర్డర్" : "Add Order"}</button></form>` : "";
         app.innerHTML = statusHtml + addBulkForm + state.bulk.map(b => {
             const balance = Math.max(0, Number(b.total || 0) - Number(b.paid || 0));
-            return `<div class="card"><strong>${b.customer}</strong> — ${b.status} (₹${b.total})<div>${isTe ? "బ్యాలెన్స్" : "Balance"}: ₹${balance} ${b.date ? `• ${b.date}` : ""}</div><div>${(b.items || []).join(", ")}</div><button type="button" onclick="speak('${escAttr(b.customer)} ${escAttr(b.status)}', '${escAttr(b.customer)} ${escAttr(b.status)}')">Speak</button>${canEditStore() ? `<button type="button" onclick="openEditModal('bulk', '${b.id}')">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteBulk('${b.id}')">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`;
+            return `<div class="card"><strong>${b.customer}</strong> — ${b.status} (₹${b.total})<div>${isTe ? "బ్యాలెన్స్" : "Balance"}: ₹${balance} ${b.date ? `• ${b.date}` : ""}</div><div>${(b.items || []).join(", ")}</div><button type="button" class="speak-btn" aria-label="Speak" onclick="speak('${escAttr(b.customer)} ${escAttr(b.status)}', '${escAttr(b.customer)} ${escAttr(b.status)}')">${speakerIconHtml()}</button>${canEditStore() ? `<button type="button" onclick="openEditModal('bulk', '${b.id}')">${isTe ? "మార్చు" : "Edit"}</button><button type="button" onclick="deleteBulk('${b.id}')">${isTe ? "తొలగించు" : "Delete"}</button>` : ""}</div>`;
         }).join("");
     }
 
     if (editModal && canEditStore()) app.insertAdjacentHTML("beforeend", renderEditModal(isTe));
 }
 
-function goRoute(next) { route = next; authError = ""; render(); }
-function setSearch(val) { searchQuery = val; render(); }
-function setStoreSearch(val) { storeSearch = val; render(); }
+function goRoute(next) { navigateTo(next); }
+function setSearch(val) { searchQuery = val; filterCatalogCards(); }
+function setStoreSearch(val) { storeSearch = val; filterStoreCards(); }
 
 function setDueLookup(val) {
     dueLookupPhone = val;
@@ -1468,8 +1557,7 @@ function submitOrderRequest(e) {
     cart = [];
     saveState();
     alert(lang === "te" ? "మీ ఆర్డర్ షాప్ వారికి పంపబడింది!" : "Your order request has been sent to the store!");
-    route = "orders";
-    render();
+    navigateTo("orders");
 }
 
 function approveRequest(id) {
@@ -1493,7 +1581,7 @@ function addBulk(e) { e.preventDefault(); if (!canEditStore()) return; const f =
 function deleteBulk(id) { if (!canEditStore()) return; const target = state.bulk.find(x => x.id === id); if (!target || !confirm(`Delete bulk order for ${target.customer}?`)) return; state.bulk = state.bulk.filter(x => x.id !== id); logUpdate("Deleted bulk order: " + target.customer); saveState(); render(); }
 function addProductToRestock(id) { if (!canAddRestockOrDue()) return; const p = state.products.find(x => x.id === id); if (!p) return; state.restock.unshift({ id: "r" + Date.now(), name: p.name, te: p.te, qty: "1 " + p.unit, done: false }); logUpdate("Added to restock: " + p.name); saveState(); render(); }
 function deleteRestock(id) { if (!canEditStore()) return; state.restock = state.restock.filter(r => r.id !== id); saveState(); render(); }
-function addIdea(e) { e.preventDefault(); if (isStaff()) return; const f = e.target; const name = f.name.value.trim(); const te = f.te.value.trim(); const price = Number(f.price.value); const unit = f.unit.value; if (!name || !price) return; state.ideas.unshift({ name, te, price, unit }); logUpdate("Added idea: " + name); saveState(); render(); }
+function addIdea(e) { e.preventDefault(); if (role !== "merchant" && role !== "staff" && role !== "customer") return; const f = e.target; const name = f.name.value.trim(); const te = f.te.value.trim(); const price = Number(f.price.value); const unit = f.unit.value; if (!name || !price) return; state.ideas.unshift({ name, te, price, unit }); logUpdate("Added idea: " + name); saveState(); render(); }
 function deleteIdea(idx) { if (!canEditStore()) return; state.ideas.splice(idx, 1); saveState(); render(); }
 function addIdeaToRestock(idx) { if (!canAddRestockOrDue()) return; const idea = state.ideas[idx]; if (!idea) return; state.restock.unshift({ id: "r" + Date.now(), name: idea.name, te: idea.te, qty: "1 " + idea.unit, done: false }); if (canEditStore() && !state.products.some(p => p.name === idea.name)) state.products.push({ id: "p" + Date.now(), qty: "", ...idea }); logUpdate("Suggested product added: " + idea.name); saveState(); render(); }
 function toggleRestock(id) { if (!canAddRestockOrDue()) return; const item = state.restock.find(r => r.id === id); if (item) item.done = !item.done; saveState(); render(); }
@@ -1512,9 +1600,7 @@ function renderDrawer(labels) {
             document.getElementById("drawer").classList.remove("open");
             if (target === "logout") return logoutUser();
             if (target === "profile") return openCustomerProfile();
-            route = target;
-            if (target === "stores") loadNearbyStores();
-            render();
+            navigateTo(target);
         };
     });
 }
@@ -1550,6 +1636,8 @@ async function connectStoreDoc(id) {
             localStorage.setItem(storageKeyFor(cleanId), JSON.stringify(state));
             syncLabel = lang === "te" ? "లైవ్ సింక్" : "Live sync";
             if (route === "dues" && !isStoreMember()) { updateSyncStatusText(syncLabel); renderDueResults(); }
+            else if (route === "products" && document.activeElement?.id === "catalogSearchInput") { updateSyncStatusText(syncLabel); filterCatalogCards(); }
+            else if (route === "stores" && document.activeElement?.id === "storeSearchInput") { filterStoreCards(); }
             else render();
             isRemoteUpdate = false;
         }, () => { syncLabel = lang === "te" ? "సింక్ లోపం (స్థానిక మోడ్)" : "Sync error (local mode)"; render(); });
@@ -1579,5 +1667,12 @@ async function initFirestoreSync() {
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.error);
 
-try { restoreAuthSession(); render(); initFirestoreSync(); }
-catch (err) { document.getElementById("app").innerHTML = `<div class="card">App error: ${err.message}</div>`; }
+try {
+    restoreAuthSession();
+    navStack = [homeRouteForRole()];
+    syncHistoryForRoute(route, true);
+    render();
+    initFirestoreSync();
+} catch (err) {
+    document.getElementById("app").innerHTML = `<div class="card">App error: ${err.message}</div>`;
+}

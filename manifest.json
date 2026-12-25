@@ -1,22 +1,13 @@
 {
-  "name": "NearShelf",
-  "short_name": "NearShelf",
-  "description": "Bilingual (EN/TE) PWA for local retail stores, medical shops, stationery, and neighborhood buyers.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#0F172A",
-  "icons": [
-    {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "./icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
+    "name": "NearShelf",
+    "short_name": "NearShelf",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#F8FAFC",
+    "theme_color": "#1E3A8A",
+    "icons": [
+        { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+    ]
 }
