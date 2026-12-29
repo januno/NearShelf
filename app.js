@@ -11,13 +11,14 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
 export const FIREBASE_CONFIG = {
-    apiKey: "YOUR_NEW_API_KEY",
-    authDomain: "krishna-store-257ab.firebaseapp.com",
-    projectId: "krishna-store-257ab",
-    storageBucket: "krishna-store-257ab.firebasestorage.app",
-    messagingSenderId: "118904653299",
-    appId: "1:118904653299:web:3c21ce25ebc61338207e86"
+    apiKey: "YOUR_NEW_PROJECT_API_KEY",
+    authDomain: "nearshelf-app.firebaseapp.com",
+    projectId: "nearshelf-app",
+    storageBucket: "nearshelf-app.firebasestorage.app",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
 };
+
 const params = new URLSearchParams(window.location.search);
 let storeId = sanitizeStoreId(params.get("store") || "");
 
