@@ -1,14 +1,15 @@
 let initializeApp, getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, arrayUnion;
 
 const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBW99_u7ElTAOgSGlMZfYnDMj6jqAcYoXQ",
-    authDomain: "nearshelf-067.firebaseapp.com",
-    projectId: "nearshelf-067",
-    storageBucket: "nearshelf-067.firebasestorage.app",
-    messagingSenderId: "5459999467",
-    appId: "1:5459999467:web:e0bb5815b95e8ce1b11cae",
-    measurementId: "G-HGQXM8ZMTV"
+  apiKey: "REDACTED",
+  authDomain: "REDACTED",
+  projectId: "REDACTED",
+  storageBucket: "REDACTED",
+  messagingSenderId: "REDACTED",
+  appId: "REDACTED",
+  measurementId: "REDACTED"
 };
+
 
 const STORAGE_NS = `${FIREBASE_CONFIG.projectId}_`;
 
